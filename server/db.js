@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +31,7 @@ if (isPostgres) {
     ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
   });
 } else {
+  const { DatabaseSync } = await import('node:sqlite');
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   sqliteDb = new DatabaseSync(DB_PATH);
   sqliteDb.exec('PRAGMA journal_mode = WAL;');
