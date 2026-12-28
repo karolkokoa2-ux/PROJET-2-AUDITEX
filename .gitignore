@@ -1,0 +1,8 @@
+node_modules/
+dist/
+storage/data/*.db*
+storage/products/*
+!storage/products/.gitkeep
+.env
+.env.local
+PROMPT AUDITEX.txt
