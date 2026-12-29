@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Store, Plus, Search, Edit3, Save, Copy, ExternalLink, ArrowRightLeft } from 'lucide-react';
+import { Store, Plus, Search, Edit3, Save, Copy, ExternalLink, ArrowRightLeft, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { HeroBanner, Modal, Spinner, StatusBadge } from '../components/UI.jsx';
@@ -150,6 +150,22 @@ export function BoutiquesPage() {
     }
   };
 
+  const handleDeleteBoutique = async (b) => {
+    if (!window.confirm(`Supprimer définitivement la boutique "${b.nom}" et toutes ses données (produits, ventes, caisses, clients) ?`)) return;
+    try {
+      await apiFetch(`/api/boutiques/${b.id}`, { method: 'DELETE' });
+      notify('Boutique supprimée.');
+      const remaining = items.filter((x) => x.id !== b.id);
+      if (activeBoutique?.id === b.id && remaining[0]) {
+        switchBoutique(remaining[0].id);
+      }
+      await load();
+      await refreshBoutiques();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
   if (loading) return <Spinner />;
 
   return (
@@ -262,6 +278,16 @@ export function BoutiquesPage() {
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBoutique(b)}
+                          title="Supprimer"
+                          className="inline-flex rounded border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

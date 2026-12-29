@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { UserCog, Users, UserCheck, UserX, Building2, Plus, Search, Edit3, ShieldAlert } from 'lucide-react';
+import { UserCog, Users, UserCheck, UserX, Building2, Plus, Search, Edit3, ShieldAlert, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { initialsOf, roleLabel } from '../lib/format.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -115,6 +115,17 @@ export function UtilisateursPage() {
     }
   };
 
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Supprimer définitivement l'utilisateur "${u.nom}" ?`)) return;
+    try {
+      await apiFetch(`/api/users/${u.id}`, { method: 'DELETE' });
+      notify('Utilisateur supprimé.');
+      await load();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
   if (loading) return <Spinner />;
 
   return (
@@ -214,6 +225,16 @@ export function UtilisateursPage() {
                         >
                           <ShieldAlert className="h-3.5 w-3.5" />
                         </button>
+                        {u.id !== user?.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u)}
+                            title="Supprimer"
+                            className="rounded border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   )}

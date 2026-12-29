@@ -762,6 +762,50 @@ router.post('/ventes/:id/paiements', requireAuth, async (req, res) => {
   }
 });
 
+// DELETE /api/paiements/:id (Admin only - atomic recalculation of vente & caisse)
+router.delete('/paiements/:id', requireAuth, requireRoles('admin'), async (req, res) => {
+  const paiementId = Number(req.params.id);
+  try {
+    const result = await withTransaction(async (tx) => {
+      const p = await tx.get(
+        `SELECT p.*, v.boutique_id, v.total_net
+         FROM paiements p
+         JOIN ventes v ON v.id = p.vente_id
+         WHERE p.id = ? AND v.boutique_id = ?`,
+        paiementId,
+        req.boutiqueId
+      );
+      if (!p) throw Object.assign(new Error('Encaissement introuvable.'), { status: 404 });
+
+      await tx.run('DELETE FROM paiements WHERE id = ?', paiementId);
+
+      // Recalculate vente montant_encaisse and statut
+      const sumRow = await tx.get('SELECT COALESCE(SUM(montant), 0) AS total FROM paiements WHERE vente_id = ?', p.vente_id);
+      const newEnc = Math.max(0, Number(sumRow?.total || 0));
+      const totalNet = Number(p.total_net || 0);
+      const newStatut = newEnc <= 0 ? 'non_encaissee' : newEnc >= totalNet ? 'encaissee' : 'partielle';
+
+      await tx.run('UPDATE ventes SET montant_encaisse = ?, statut = ? WHERE id = ?', newEnc, newStatut, p.vente_id);
+
+      // If linked caisse is closed, keep its solde_final consistent
+      if (p.caisse_id) {
+        const caisse = await tx.get('SELECT id, statut, solde_initial FROM caisses WHERE id = ?', p.caisse_id);
+        if (caisse && caisse.statut === 'cloturee') {
+          const cSum = await tx.get('SELECT COALESCE(SUM(montant), 0) AS total FROM paiements WHERE caisse_id = ?', caisse.id);
+          const newFinal = Math.round(Number(caisse.solde_initial || 0) + Number(cSum?.total || 0));
+          await tx.run('UPDATE caisses SET solde_final = ? WHERE id = ?', newFinal, caisse.id);
+        }
+      }
+
+      return { ok: true, vente_id: p.vente_id };
+    });
+
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 // Reports / Inventaire des ventes (Admin only)
 router.get('/rapports/inventaire', requireAuth, requireRoles('admin'), async (req, res, next) => {
   try {

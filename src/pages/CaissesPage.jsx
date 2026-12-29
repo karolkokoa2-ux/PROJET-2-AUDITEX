@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CreditCard, LockOpen, Lock, Plus, Search, Eye } from 'lucide-react';
+import { CreditCard, LockOpen, Lock, Plus, Search, Eye, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { formatDateFr, formatMoney, paymentModeLabel } from '../lib/format.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { HeroBanner, KpiCard, Modal, Spinner, StatusBadge } from '../components/UI.jsx';
 
 export function CaissesPage() {
-  const { activeBoutique, notify } = useAuth();
+  const { user, activeBoutique, notify } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [items, setItems] = useState([]);
   const [kpis, setKpis] = useState({ total: 0, ouvertes: 0, cloturees: 0 });
   const [autoName, setAutoName] = useState('Caisse');
@@ -74,6 +75,18 @@ export function CaissesPage() {
       await apiFetch(`/api/caisses/${id}/cloturer`, { method: 'POST' });
       notify('Caisse clôturée avec succès.');
       setDetailData(null);
+      await load();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleDeletePayment = async (paiementId) => {
+    if (!detailData || !window.confirm('Supprimer cet encaissement ?')) return;
+    try {
+      await apiFetch(`/api/paiements/${paiementId}`, { method: 'DELETE' });
+      notify('Encaissement supprimé.');
+      await openDetail(detailData.caisse.id);
       await load();
     } catch (err) {
       notify(err.message, 'error');
@@ -278,12 +291,13 @@ export function CaissesPage() {
                     <th className="px-3 py-2">Mode</th>
                     <th className="px-3 py-2">Date</th>
                     <th className="px-3 py-2 text-right">Montant</th>
+                    {isAdmin && <th className="px-3 py-2" />}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {detailData.paiements.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-6 text-center text-slate-400">
+                      <td colSpan={isAdmin ? 6 : 5} className="px-3 py-6 text-center text-slate-400">
                         Aucun encaissement lié à cette caisse.
                       </td>
                     </tr>
@@ -297,6 +311,18 @@ export function CaissesPage() {
                         <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700">
                           {formatMoney(p.montant)}
                         </td>
+                        {isAdmin && (
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePayment(p.id)}
+                              title="Supprimer cet encaissement"
+                              className="rounded border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}

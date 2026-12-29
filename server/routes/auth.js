@@ -221,6 +221,22 @@ router.put('/users/:id', requireAuth, requireRoles('admin'), async (req, res, ne
   }
 });
 
+router.delete('/users/:id', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (id === req.user.id) {
+      return res.status(400).json({ error: 'Vous ne pouvez pas supprimer votre propre compte.' });
+    }
+    const existing = await db.get('SELECT id FROM users WHERE id = ?', id);
+    if (!existing) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+
+    await db.run('DELETE FROM users WHERE id = ?', id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Boutiques CRUD (Admin only for mutations)
 router.get('/boutiques', requireAuth, async (req, res, next) => {
   try {
@@ -311,6 +327,24 @@ router.put('/boutiques/:id', requireAuth, requireRoles('admin'), async (req, res
     );
 
     res.json(await db.get('SELECT * FROM boutiques WHERE id = ?', id));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/boutiques/:id', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await db.get('SELECT id FROM boutiques WHERE id = ?', id);
+    if (!existing) return res.status(404).json({ error: 'Boutique introuvable.' });
+
+    const countRow = await db.get('SELECT COUNT(*) AS c FROM boutiques');
+    if (Number(countRow.c) <= 1) {
+      return res.status(400).json({ error: 'Impossible de supprimer la dernière boutique.' });
+    }
+
+    await db.run('DELETE FROM boutiques WHERE id = ?', id);
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

@@ -23,7 +23,8 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { HeroBanner, KpiCard, Modal, Spinner, StatusBadge } from '../components/UI.jsx';
 
 export function VentesPage() {
-  const { activeBoutique, notify } = useAuth();
+  const { user, activeBoutique, notify } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const initialWeek = weekBoundsIso();
   const [du, setDu] = useState(initialWeek.du);
   const [au, setAu] = useState(initialWeek.au);
@@ -270,6 +271,18 @@ export function VentesPage() {
         },
       });
       notify('Encaissement enregistré.');
+      await openDetail(detailData.vente.id);
+      await loadSales(du, au);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleDeletePayment = async (paiementId) => {
+    if (!detailData || !window.confirm('Supprimer cet encaissement ?')) return;
+    try {
+      await apiFetch(`/api/paiements/${paiementId}`, { method: 'DELETE' });
+      notify('Encaissement supprimé.');
       await openDetail(detailData.vente.id);
       await loadSales(du, au);
     } catch (err) {
@@ -832,9 +845,21 @@ export function VentesPage() {
                         <span className="font-semibold text-slate-800">{formatMoney(p.montant)}</span>
                         <span className="ml-2 text-slate-500">({paymentModeLabel(p.mode)})</span>
                       </div>
-                      <span className="text-[11px] text-slate-500">
-                        {p.caisse_nom || '—'} • {formatDateFr(p.created_at)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-slate-500">
+                          {p.caisse_nom || '—'} • {formatDateFr(p.created_at)}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePayment(p.id)}
+                            title="Supprimer cet encaissement"
+                            className="no-print rounded border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
