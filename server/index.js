@@ -14,14 +14,32 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-// Initialize schema & seed demo data if empty
-await seedIfEmpty();
+let initPromise = null;
+function ensureInitialized() {
+  if (!initPromise) {
+    initPromise = seedIfEmpty().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
 
 app.use(cors());
 app.use(express.json({ limit: '4mb' }));
+
+// Ensure DB schema & initial seed on first request (essential for serverless)
+app.use('/api', async (_req, _res, next) => {
+  try {
+    await ensureInitialized();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Static product uploads
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -34,7 +52,7 @@ app.get('/api/health', (_req, res) => {
 
 // Mount API routes
 app.use('/api/auth', authRoutes);
-app.use('/api', authRoutes); // also serves /api/users and /api/boutiques
+app.use('/api', authRoutes);
 app.use('/api', produitsRoutes);
 app.use('/api', commerceRoutes);
 
@@ -48,15 +66,26 @@ app.use((err, _req, res, _next) => {
   res.status(err?.status || 500).json({ error: msg });
 });
 
-// Serve built SPA in production
-const distDir = path.resolve(ROOT_DIR, 'dist');
-if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.get('/{*splat}', (_req, res) => {
-    res.sendFile(path.join(distDir, 'index.html'));
-  });
+// Serve built SPA in non-Vercel production (local / Render / VPS)
+if (!process.env.VERCEL) {
+  const distDir = path.resolve(ROOT_DIR, 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('/{*splat}', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  ensureInitialized()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Serveur MaBoutique AUDITEX démarré sur http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Erreur initialisation serveur:', err);
+      process.exit(1);
+    });
 }
 
-app.listen(PORT, () => {
-  console.log(`Serveur MaBoutique AUDITEX démarré sur http://localhost:${PORT}`);
-});
+export default app;

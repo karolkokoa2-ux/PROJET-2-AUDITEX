@@ -8,7 +8,9 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 export const DATA_DIR = path.resolve(ROOT_DIR, 'storage', 'data');
-export const UPLOAD_DIR = path.resolve(ROOT_DIR, process.env.UPLOAD_DIR || 'storage/products');
+export const UPLOAD_DIR = process.env.VERCEL
+  ? '/tmp/products'
+  : path.resolve(ROOT_DIR, process.env.UPLOAD_DIR || 'storage/products');
 export const DB_PATH = process.env.DATABASE_PATH
   ? path.resolve(ROOT_DIR, process.env.DATABASE_PATH)
   : path.resolve(DATA_DIR, 'auditex.db');
