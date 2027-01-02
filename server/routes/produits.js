@@ -9,17 +9,27 @@ import { requireAuth, requireRoles, formatProductRow } from '../middleware.js';
 
 const router = Router();
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    cb(null, UPLOAD_DIR);
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
-    const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
-    cb(null, `prod-${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`);
-  },
-});
+const storage = process.env.VERCEL
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+        cb(null, UPLOAD_DIR);
+      },
+      filename: (_req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+        const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
+        cb(null, `prod-${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`);
+      },
+    });
+
+function fileToImageUrl(file) {
+  if (!file) return null;
+  if (file.buffer) {
+    return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+  }
+  return `/uploads/products/${file.filename}`;
+}
 
 const uploadImages = multer({
   storage,
@@ -181,8 +191,8 @@ router.post(
         return res.status(400).json({ error: 'Nom, catégorie et unité sont obligatoires.' });
       }
 
-      const image1 = req.files?.image_1?.[0] ? `/uploads/products/${req.files.image_1[0].filename}` : null;
-      const image2 = req.files?.image_2?.[0] ? `/uploads/products/${req.files.image_2[0].filename}` : null;
+      const image1 = fileToImageUrl(req.files?.image_1?.[0]);
+      const image2 = fileToImageUrl(req.files?.image_2?.[0]);
 
       const created = await withTransaction(async (tx) => {
         const reference = String(req.body?.reference || '').trim() || (await generateProductRef(req.boutiqueId, tx));
@@ -281,12 +291,12 @@ router.put(
       const imagePrincipale = req.body?.image_principale !== undefined ? (Number(req.body.image_principale) === 2 ? 2 : 1) : existing.image_principale;
 
       const image1 = req.files?.image_1?.[0]
-        ? `/uploads/products/${req.files.image_1[0].filename}`
+        ? fileToImageUrl(req.files.image_1[0])
         : req.body?.remove_image_1 === '1'
           ? null
           : existing.image_1;
       const image2 = req.files?.image_2?.[0]
-        ? `/uploads/products/${req.files.image_2[0].filename}`
+        ? fileToImageUrl(req.files.image_2[0])
         : req.body?.remove_image_2 === '1'
           ? null
           : existing.image_2;

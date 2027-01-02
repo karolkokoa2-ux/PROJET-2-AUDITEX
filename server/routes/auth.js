@@ -367,7 +367,9 @@ router.post('/boutiques/:id/dupliquer', requireAuth, requireRoles('admin'), asyn
   const copiedFiles = [];
 
   const duplicateImageFile = (imgUrl) => {
-    if (!copyImages || !imgUrl || !String(imgUrl).startsWith('/uploads/products/')) return null;
+    if (!copyImages || !imgUrl) return null;
+    if (String(imgUrl).startsWith('data:')) return imgUrl;
+    if (!String(imgUrl).startsWith('/uploads/products/')) return null;
     const oldFilename = path.basename(imgUrl);
     const oldPath = path.join(UPLOAD_DIR, oldFilename);
     if (!fs.existsSync(oldPath)) return null;
