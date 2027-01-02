@@ -67,6 +67,7 @@ export function ProduitsPage() {
   const [mvtForm, setMvtForm] = useState({ produit_id: '', quantite: 1, motif: '', prix_achat: '', prix_vente: '' });
 
   const [printProduct, setPrintProduct] = useState(null);
+  const [hoverImg, setHoverImg] = useState(null); // { src, nom, x, y }
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -408,7 +409,16 @@ export function ProduitsPage() {
                             <img
                               src={img}
                               alt={p.nom}
-                              className="h-9 w-9 rounded-md border border-slate-200 object-cover"
+                              onMouseEnter={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setHoverImg({ src: img, nom: p.nom, x: rect.right + 12, y: rect.top });
+                              }}
+                              onMouseMove={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setHoverImg({ src: img, nom: p.nom, x: rect.right + 12, y: rect.top });
+                              }}
+                              onMouseLeave={() => setHoverImg(null)}
+                              className="h-9 w-9 cursor-zoom-in rounded-md border border-slate-200 object-cover transition-transform hover:scale-110"
                             />
                           ) : (
                             <div className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-400">
@@ -894,6 +904,26 @@ export function ProduitsPage() {
           </div>
         )}
       </Modal>
+
+      {/* Hover image zoom preview */}
+      {hoverImg && (
+        <div
+          className="pointer-events-none fixed z-50 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xl"
+          style={{
+            left: Math.min(hoverImg.x, window.innerWidth - 220),
+            top: Math.max(12, Math.min(hoverImg.y - 40, window.innerHeight - 230)),
+          }}
+        >
+          <img
+            src={hoverImg.src}
+            alt={hoverImg.nom}
+            className="h-48 w-48 rounded-lg object-cover"
+          />
+          <p className="mt-1 max-w-[192px] truncate px-1 text-center text-[11px] font-semibold text-slate-700">
+            {hoverImg.nom}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
