@@ -216,6 +216,9 @@ export function VentesPage() {
 
   const handleValidateSale = async () => {
     if (cart.length === 0) return notify('Le panier est vide.', 'error');
+    if (!clientId && newClient.nom.trim() && !newClient.telephone.trim()) {
+      return notify('Le numéro de téléphone du nouveau client est obligatoire.', 'error');
+    }
     setSubmitting(true);
     try {
       await apiFetch('/api/ventes', {
@@ -528,7 +531,9 @@ export function VentesPage() {
                 />
               </div>
               <div>
-                <label className="mb-0.5 block text-[11px] text-slate-600">Téléphone</label>
+                <label className="mb-0.5 block text-[11px] text-slate-600">
+                  Téléphone {newClient.nom.trim() ? '*' : ''}
+                </label>
                 <input
                   type="text"
                   disabled={Boolean(clientId)}

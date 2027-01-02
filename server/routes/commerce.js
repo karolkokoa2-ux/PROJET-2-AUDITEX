@@ -310,7 +310,7 @@ router.post('/clients', requireAuth, async (req, res, next) => {
     const nom = String(req.body?.nom || '').trim();
     const telephone = String(req.body?.telephone || '').trim();
     const adresse = String(req.body?.adresse || '').trim();
-    if (!nom) return res.status(400).json({ error: 'Le nom du client est obligatoire.' });
+    if (!nom || !telephone) return res.status(400).json({ error: 'Le nom et le numéro de téléphone du client sont obligatoires.' });
 
     const info = await db.run(
       'INSERT INTO clients (boutique_id, nom, telephone, adresse) VALUES (?, ?, ?, ?)',
@@ -585,11 +585,15 @@ router.post('/ventes', requireAuth, async (req, res) => {
     const created = await withTransaction(async (tx) => {
       let clientId = clientIdInput;
       if (!clientId && newClient && String(newClient.nom || '').trim()) {
+        const tel = String(newClient.telephone || '').trim();
+        if (!tel) {
+          throw Object.assign(new Error('Le numéro de téléphone du nouveau client est obligatoire.'), { status: 400 });
+        }
         const ci = await tx.run(
           'INSERT INTO clients (boutique_id, nom, telephone, adresse) VALUES (?, ?, ?, ?)',
           req.boutiqueId,
           String(newClient.nom).trim(),
-          String(newClient.telephone || '').trim(),
+          tel,
           String(newClient.adresse || '').trim()
         );
         clientId = ci.lastInsertRowid;

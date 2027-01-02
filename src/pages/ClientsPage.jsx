@@ -331,9 +331,10 @@ export function ClientsPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-slate-700">Téléphone</label>
+            <label className="mb-1 block font-semibold text-slate-700">Téléphone *</label>
             <input
               type="text"
+              required
               value={form.telephone}
               onChange={(e) => setForm({ ...form, telephone: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-emerald-600"
