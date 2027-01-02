@@ -22,8 +22,14 @@ export async function requireAuth(req, res, next) {
   if (!token) {
     return res.status(401).json({ error: 'Authentification requise.' });
   }
+  let payload;
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
+    payload = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
+  }
+
+  try {
     const user = await db.get(
       'SELECT id, boutique_id, nom, email, telephone, role, actif FROM users WHERE id = ?',
       payload.sub
@@ -49,8 +55,8 @@ export async function requireAuth(req, res, next) {
     }
     req.boutiqueId = activeBoutiqueId;
     next();
-  } catch {
-    return res.status(401).json({ error: 'Session expirée. Veuillez vous reconnecter.' });
+  } catch (err) {
+    next(err);
   }
 }
 
