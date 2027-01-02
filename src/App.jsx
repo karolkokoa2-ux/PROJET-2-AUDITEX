@@ -13,6 +13,7 @@ import { ClientsPage } from './pages/ClientsPage.jsx';
 import { UtilisateursPage } from './pages/UtilisateursPage.jsx';
 import { BoutiquesPage } from './pages/BoutiquesPage.jsx';
 import { RapportsPage } from './pages/RapportsPage.jsx';
+import { DepensesPage } from './pages/DepensesPage.jsx';
 import { ImporterCsvPage } from './pages/ImporterCsvPage.jsx';
 import { PublicCatalogPage } from './pages/PublicCatalogPage.jsx';
 
@@ -90,6 +91,14 @@ export default function App() {
             element={
               <ProtectedRoute roles={['admin']}>
                 <RapportsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="depenses"
+            element={
+              <ProtectedRoute roles={['admin']}>
+                <DepensesPage />
               </ProtectedRoute>
             }
           />

@@ -290,6 +290,18 @@ export function VentesPage() {
     }
   };
 
+  const handleDeleteSale = async (v) => {
+    if (!window.confirm(`Supprimer définitivement la vente "${v.reference}" ? Le stock des articles sera restauré.`)) return;
+    try {
+      await apiFetch(`/api/ventes/${v.id}`, { method: 'DELETE' });
+      notify('Vente supprimée et stock restauré.');
+      await loadSales(du, au);
+      await loadRefs();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <HeroBanner
@@ -420,14 +432,26 @@ export function VentesPage() {
                         <StatusBadge status={v.statut} />
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openDetail(v.id)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          <Eye className="h-3 w-3" />
-                          Détail
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openDetail(v.id)}
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <Eye className="h-3 w-3" />
+                            Détail
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSale(v)}
+                              title="Supprimer cette vente"
+                              className="inline-flex rounded border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))

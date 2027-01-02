@@ -113,16 +113,23 @@ export function RapportsPage() {
         </div>
       </div>
 
-      {/* 6 KPIs */}
+      {/* KPIs */}
       {data.kpis && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-7">
           <KpiCard label="Vente générale" value={formatMoney(data.kpis.vente_generale)} icon={ShoppingCart} />
           <KpiCard
-            label="Bénéfice général"
+            label="Dépenses"
+            value={formatMoney(data.kpis.total_depenses ?? 0)}
+            icon={Coins}
+            iconClass="text-rose-600"
+            valueClass="text-rose-600"
+          />
+          <KpiCard
+            label="Bénéfice net"
             value={formatMoney(data.kpis.benefice_general)}
             icon={Coins}
-            iconClass="text-emerald-700"
-            valueClass="text-emerald-700"
+            iconClass={data.kpis.benefice_general < 0 ? 'text-rose-600' : 'text-emerald-700'}
+            valueClass={data.kpis.benefice_general < 0 ? 'text-rose-600' : 'text-emerald-700'}
           />
           <KpiCard
             label="Total non encaissé"

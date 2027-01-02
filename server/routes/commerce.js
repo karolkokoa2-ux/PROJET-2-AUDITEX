@@ -52,7 +52,17 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
     const ventesJour = await sumSales(today, today);
     const ventesSemaine = await sumSales(weekStart, today);
     const ventesMois = await sumSales(monthStart, today);
-    const beneficeJour = await sumProfit(today, today);
+    const beneficeBrutJour = await sumProfit(today, today);
+    const depensesJour = Number(
+      (
+        await db.get(
+          'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses WHERE boutique_id = ? AND date_depense = ?',
+          bId,
+          today
+        )
+      )?.total || 0
+    );
+    const beneficeJour = beneficeBrutJour - depensesJour;
     const margeMoyenneJour = Number(ventesJour.total) > 0 ? (beneficeJour / Number(ventesJour.total)) * 100 : 0;
 
     const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
@@ -167,6 +177,8 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
       kpis.solde_initial = caisseInfo.solde_initial;
       kpis.solde_final = caisseInfo.solde_final;
     } else {
+      kpis.depenses_jour = Math.round(depensesJour);
+      kpis.benefice_brut_jour = Math.round(beneficeBrutJour);
       kpis.benefice_jour = Math.round(beneficeJour);
       kpis.ventes_semaine = Math.round(Number(ventesSemaine.total || 0));
       kpis.ventes_mois = Math.round(Number(ventesMois.total || 0));
@@ -762,6 +774,56 @@ router.post('/ventes/:id/paiements', requireAuth, async (req, res) => {
   }
 });
 
+// DELETE /api/ventes/:id (Admin only - restores product stock & updates closed caisses)
+router.delete('/ventes/:id', requireAuth, requireRoles('admin'), async (req, res) => {
+  const venteId = Number(req.params.id);
+  try {
+    await withTransaction(async (tx) => {
+      const vente = await tx.get('SELECT * FROM ventes WHERE id = ? AND boutique_id = ?', venteId, req.boutiqueId);
+      if (!vente) throw Object.assign(new Error('Vente introuvable.'), { status: 404 });
+
+      const items = await tx.all('SELECT * FROM vente_items WHERE vente_id = ?', venteId);
+      for (const it of items) {
+        await tx.run(
+          'UPDATE produits SET stock_actuel = stock_actuel + ? WHERE id = ? AND boutique_id = ?',
+          it.quantite,
+          it.produit_id,
+          req.boutiqueId
+        );
+        await tx.run(
+          `INSERT INTO mouvements_stock (boutique_id, produit_id, user_id, type, quantite, motif)
+           VALUES (?, ?, ?, 'entree', ?, ?)`,
+          req.boutiqueId,
+          it.produit_id,
+          req.user.id,
+          it.quantite,
+          `Suppression vente ${vente.reference}`
+        );
+      }
+
+      const linkedCaisses = await tx.all(
+        'SELECT DISTINCT caisse_id FROM paiements WHERE vente_id = ? AND caisse_id IS NOT NULL',
+        venteId
+      );
+
+      await tx.run('DELETE FROM ventes WHERE id = ? AND boutique_id = ?', venteId, req.boutiqueId);
+
+      for (const row of linkedCaisses) {
+        const caisse = await tx.get('SELECT id, statut, solde_initial FROM caisses WHERE id = ?', row.caisse_id);
+        if (caisse && caisse.statut === 'cloturee') {
+          const cSum = await tx.get('SELECT COALESCE(SUM(montant), 0) AS total FROM paiements WHERE caisse_id = ?', caisse.id);
+          const newFinal = Math.round(Number(caisse.solde_initial || 0) + Number(cSum?.total || 0));
+          await tx.run('UPDATE caisses SET solde_final = ? WHERE id = ?', newFinal, caisse.id);
+        }
+      }
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 // DELETE /api/paiements/:id (Admin only - atomic recalculation of vente & caisse)
 router.delete('/paiements/:id', requireAuth, requireRoles('admin'), async (req, res) => {
   const paiementId = Number(req.params.id);
@@ -845,13 +907,28 @@ router.get('/rapports/inventaire', requireAuth, requireRoles('admin'), async (re
       benefice_total: Math.round(Number(r.benefice_total || 0)),
     }));
 
-    const beneficeGeneral = items.reduce((s, r) => s + r.benefice_total, 0);
+    const beneficeBrut = items.reduce((s, r) => s + r.benefice_total, 0);
     const produitsVendus = items.reduce((s, r) => s + r.quantite_vendue, 0);
+    const totalDepenses = Math.round(
+      Number(
+        (
+          await db.get(
+            'SELECT COALESCE(SUM(montant), 0) AS total FROM depenses WHERE boutique_id = ? AND date_depense >= ? AND date_depense <= ?',
+            req.boutiqueId,
+            start.slice(0, 10),
+            end.slice(0, 10)
+          )
+        )?.total || 0
+      )
+    );
+    const beneficeGeneral = Math.round(beneficeBrut - totalDepenses);
 
     res.json({
       kpis: {
         vente_generale: Math.round(Number(summary?.vente_generale || 0)),
-        benefice_general: Math.round(beneficeGeneral),
+        benefice_brut: Math.round(beneficeBrut),
+        total_depenses: totalDepenses,
+        benefice_general: beneficeGeneral,
         total_non_encaisse: Math.max(0, Math.round(Number(summary?.total_non_encaisse || 0))),
         total_remise: Math.round(Number(summary?.total_remise || 0)),
         produits_vendus: produitsVendus,
@@ -900,6 +977,155 @@ router.get('/rapports/inventaire/export', requireAuth, requireRoles('admin'), as
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="inventaire-ventes-${start.slice(0, 10)}-${end.slice(0, 10)}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Depenses CRUD (Admin only)
+router.get('/depenses', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const [start, end] = dateBounds(req.query.du, req.query.au);
+    const du = start.slice(0, 10);
+    const au = end.slice(0, 10);
+    const catFilter = String(req.query.categorie || '').trim();
+
+    const rows = await db.all(
+      `SELECT d.*, u.nom AS user_nom
+       FROM depenses d
+       LEFT JOIN users u ON u.id = d.user_id
+       WHERE d.boutique_id = ? AND d.date_depense >= ? AND d.date_depense <= ?
+       ORDER BY d.date_depense DESC, d.id DESC`,
+      req.boutiqueId,
+      du,
+      au
+    );
+
+    const filtered = catFilter && catFilter !== 'all' ? rows.filter((r) => r.categorie === catFilter) : rows;
+    const totalDepenses = Math.round(filtered.reduce((s, r) => s + Number(r.montant || 0), 0));
+    const sumCat = (cat) =>
+      Math.round(rows.filter((r) => r.categorie === cat).reduce((s, r) => s + Number(r.montant || 0), 0));
+
+    res.json({
+      items: filtered,
+      kpis: {
+        total_depenses: totalDepenses,
+        nb_depenses: filtered.length,
+        salaires: sumCat('Salaires'),
+        loyer_factures: sumCat('Loyer') + sumCat('Électricité / Eau'),
+        courantes: sumCat('Dépenses courantes'),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/depenses', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const categorie = String(req.body?.categorie || 'Dépenses courantes').trim();
+    const libelle = String(req.body?.libelle || '').trim();
+    const montant = Math.max(0, Number(req.body?.montant || 0));
+    const dateDepense = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.date_depense || ''))
+      ? String(req.body.date_depense)
+      : todayDateStr();
+    const description = String(req.body?.description || '').trim();
+
+    if (!libelle || !Number.isFinite(montant) || montant <= 0) {
+      return res.status(400).json({ error: 'Libellé et montant positif obligatoires.' });
+    }
+
+    const info = await db.run(
+      `INSERT INTO depenses (boutique_id, user_id, categorie, libelle, montant, date_depense, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      req.boutiqueId,
+      req.user.id,
+      categorie,
+      libelle,
+      montant,
+      dateDepense,
+      description
+    );
+    res.status(201).json(await db.get('SELECT * FROM depenses WHERE id = ?', info.lastInsertRowid));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/depenses/:id', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await db.get('SELECT * FROM depenses WHERE id = ? AND boutique_id = ?', id, req.boutiqueId);
+    if (!existing) return res.status(404).json({ error: 'Dépense introuvable.' });
+
+    const categorie = String(req.body?.categorie ?? existing.categorie).trim();
+    const libelle = String(req.body?.libelle ?? existing.libelle).trim();
+    const montant = req.body?.montant !== undefined ? Math.max(0, Number(req.body.montant) || 0) : existing.montant;
+    const dateDepense = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.date_depense || ''))
+      ? String(req.body.date_depense)
+      : existing.date_depense;
+    const description = String(req.body?.description ?? existing.description).trim();
+
+    await db.run(
+      `UPDATE depenses SET categorie = ?, libelle = ?, montant = ?, date_depense = ?, description = ?
+       WHERE id = ? AND boutique_id = ?`,
+      categorie,
+      libelle,
+      montant,
+      dateDepense,
+      description,
+      id,
+      req.boutiqueId
+    );
+    res.json(await db.get('SELECT * FROM depenses WHERE id = ?', id));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/depenses/:id', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await db.get('SELECT id FROM depenses WHERE id = ? AND boutique_id = ?', id, req.boutiqueId);
+    if (!existing) return res.status(404).json({ error: 'Dépense introuvable.' });
+
+    await db.run('DELETE FROM depenses WHERE id = ? AND boutique_id = ?', id, req.boutiqueId);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/depenses/export', requireAuth, requireRoles('admin'), async (req, res, next) => {
+  try {
+    const [start, end] = dateBounds(req.query.du, req.query.au);
+    const rows = await db.all(
+      `SELECT d.date_depense, d.categorie, d.libelle, d.montant, d.description, u.nom AS user_nom
+       FROM depenses d LEFT JOIN users u ON u.id = d.user_id
+       WHERE d.boutique_id = ? AND d.date_depense >= ? AND d.date_depense <= ?
+       ORDER BY d.date_depense DESC`,
+      req.boutiqueId,
+      start.slice(0, 10),
+      end.slice(0, 10)
+    );
+
+    const data = rows.map((r) => ({
+      Date: r.date_depense,
+      Catégorie: r.categorie,
+      Libellé: r.libelle,
+      'Montant (XOF)': Math.round(Number(r.montant || 0)),
+      Description: r.description || '',
+      Enregistré_par: r.user_nom || '',
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data);
+    XLSX.utils.book_append_sheet(wb, ws, 'Dépenses');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="depenses.xlsx"');
     res.send(buf);
   } catch (err) {
     next(err);

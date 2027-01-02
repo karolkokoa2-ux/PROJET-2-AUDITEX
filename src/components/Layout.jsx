@@ -12,6 +12,7 @@ import {
   UserCog,
   Building2,
   TrendingUp,
+  Wallet,
   FileSpreadsheet,
   Globe,
   Share2,
@@ -48,6 +49,7 @@ export function Layout() {
     { to: '/utilisateurs', label: 'Utilisateurs', icon: UserCog, show: isAdmin || isGerant },
     { to: '/boutiques', label: 'Boutiques', icon: Building2, show: isAdmin },
     { to: '/rapports', label: 'Rapports', icon: TrendingUp, show: isAdmin },
+    { to: '/depenses', label: 'Dépenses', icon: Wallet, show: isAdmin },
     { to: '/importer-csv', label: 'Importer CSV', icon: FileSpreadsheet, show: isAdmin },
     {
       to: `/catalogue/${slug}`,

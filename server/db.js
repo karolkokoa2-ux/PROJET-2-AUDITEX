@@ -269,12 +269,25 @@ export async function initSchema() {
       created_at TEXT NOT NULL DEFAULT ${NOW}
     );
 
+    CREATE TABLE IF NOT EXISTS depenses (
+      id ${PK},
+      boutique_id INTEGER NOT NULL REFERENCES boutiques(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      categorie TEXT NOT NULL,
+      libelle TEXT NOT NULL,
+      montant ${REAL} NOT NULL DEFAULT 0,
+      date_depense TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${NOW}
+    );
+
     CREATE INDEX IF NOT EXISTS idx_produits_boutique_ref ON produits (boutique_id, reference);
     CREATE INDEX IF NOT EXISTS idx_produits_boutique_barcode ON produits (boutique_id, code_barres);
     CREATE INDEX IF NOT EXISTS idx_ventes_boutique_created ON ventes (boutique_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_mouvements_boutique_prod ON mouvements_stock (boutique_id, produit_id);
     CREATE INDEX IF NOT EXISTS idx_paiements_caisse ON paiements (caisse_id);
     CREATE INDEX IF NOT EXISTS idx_paiements_vente ON paiements (vente_id);
+    CREATE INDEX IF NOT EXISTS idx_depenses_boutique_date ON depenses (boutique_id, date_depense);
   `);
 }
 
